@@ -7,7 +7,7 @@ import unittest, os.path
 
 from vixDiskLib.consts import VixDiskTransportModes
 from vixDiskLib.vixExceptions import VixDiskLibError
-from utils import test_dir, get_connection, create_local_disk, default_disk_path
+from .utils import test_dir, get_connection, create_local_disk, default_disk_path
 
 class TestLocalDisk(unittest.TestCase):
 
@@ -28,7 +28,7 @@ class TestLocalDisk(unittest.TestCase):
         # we haven't opened a disk, so we must assert
         with self.assertRaises(VixDiskLibError):
             modes = self.disk.available_modes
-            print modes
+            print(modes)
     
     def testAvailableModesAfterOpen(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)
@@ -44,7 +44,7 @@ class TestLocalDisk(unittest.TestCase):
         # we haven't opened a disk, so we must assert
         with self.assertRaises(VixDiskLibError):
             mode = self.disk.transport_mode
-            print mode
+            print(mode)
         
     def testGettingModeAfterOpen(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)
@@ -61,8 +61,8 @@ class TestLocalDisk(unittest.TestCase):
     def testCreate(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)
         
-        print "file size: %d" % os.stat(self.test_disk).st_size
-        print "calculated size: %d" % (self.test_disk_blocks*self.block_size)
+        print("file size: %d" % os.stat(self.test_disk).st_size)
+        print("calculated size: %d" % (self.test_disk_blocks*self.block_size))
         
         # file sizes should be the same, but we'll give a little wiggle room in case header 
         # info is different with different filesystems

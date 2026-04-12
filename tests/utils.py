@@ -6,7 +6,7 @@ Created on Jul 21, 2011
 Unittest utility methods
 '''
 import os.path, platform
-from vixDiskLib import VixDisk, VixDiskLib_CreateParams
+from vixDiskLib import VixDiskLib_CreateParams
 from vixDiskLib.consts import VixDiskLibDiskType, VixDiskLibAdapterType, VixDiskLibHwVersion
 import numpy as np
 
@@ -32,6 +32,8 @@ def setupConfigs():
     return vix_config
 
 def get_connection(block_size=default_block_size):
+    from vixDiskLib import VixDisk
+
     vix_config = setupConfigs()
     
     disk = VixDisk(libdir="/usr/lib/vmware-vix-disklib/lib64", config=vix_config, block_size=block_size)
@@ -60,7 +62,7 @@ def create_local_disk(
         buffer = np.zeros(vix_disk.block_size, dtype=np.uint8)
         buffer.fill(42) # it's the answer
     
-        for block in xrange(blocks):
+        for block in range(blocks):
             vix_disk.write(block, 1, buffer)
         
     vix_disk.close()
@@ -93,9 +95,9 @@ def create_remote_disk( vm, remote_disk, name="test.vmdk",
             disk_type = disk_type, adapter_type = adapter_type,
             hw_version = hw_version, blocks = blocks)
     
-    print "path: %s" % path
-    print "params: %s" % params
-    print "local path: %s" % os.path.join(test_dir, name)
+    print("path: %s" % path)
+    print("params: %s" % params)
+    print("local path: %s" % os.path.join(test_dir, name))
     remote_disk.create(path, params, local_path=os.path.join(test_dir, name))
     
     remote_disk.open(path)
@@ -105,13 +107,11 @@ def create_remote_disk( vm, remote_disk, name="test.vmdk",
         buffer = np.zeros(remote_disk.block_size, dtype=np.uint8)
         buffer.fill(42) # it's the answer
         
-        for block in xrange(blocks):
+        for block in range(blocks):
             remote_disk.write(block, 1, buffer)
             
     remote_disk.close()
     return remote_disk
-
-
 
 
 

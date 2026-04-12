@@ -4,17 +4,19 @@ Created on Jul 8, 2011
 @author: eplaster
 '''
 import unittest, os.path
+import pytest
+
+pyvisdk = pytest.importorskip("pyvisdk", reason="Remote VMware SDK tests are deferred in this environment")
+from pyvisdk import Vim, Options
 from vixDiskLib import VixDisk, VixDiskLib_CreateParams, VixDiskLib_DefaultBlockSize, VixCredentials
 from vixDiskLib.consts import VixDiskLibDiskType, VixDiskLibAdapterType, VixDiskLibHwVersion, VixDiskTransportModes
 from vixDiskLib.vixExceptions import VixDiskLibError
-from utils import setupConfigs, test_dir, create_local_disk, libdir, create_remote_disk
+from .utils import setupConfigs, test_dir, create_local_disk, libdir, create_remote_disk
 import numpy as np
-
-from pyvisdk import Vim, Options
 
 # if we don't have credentials in ~/.visdkrc.vcenter, we can't do these tests
 skip_tests = not os.path.exists( os.path.expanduser("~/.visdkrc.vcenter") )
-print "skip_tests: %s" % skip_tests
+print("skip_tests: %s" % skip_tests)
         
 class TestRemoteCreate(unittest.TestCase):
 
@@ -33,7 +35,7 @@ class TestRemoteCreate(unittest.TestCase):
                 skip_tests = True
                 raise
             
-            print self.options
+            print(self.options)
             # make a VISDK connection to the vcenter
             self.vim = Vim(self.options.VI_SERVER)
             self.vim.login(self.options.VI_USERNAME, self.options.VI_PASSWORD)

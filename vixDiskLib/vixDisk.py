@@ -16,6 +16,6 @@ class VixDisk(VixDiskBase):
             raise VixDiskLibError("Disk must be open to use the generator method")
         
         _info = self.info()
-        for b in xrange(0, _info['blocks'], step=nblocks):
+        for b in range(0, _info['blocks'], nblocks):
             yield self.read(b, nblocks)
     

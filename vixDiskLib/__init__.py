@@ -43,10 +43,6 @@ __all__ = [
 from .vixExceptions import VixDiskLibError, VixDiskUnimplemented
 from .consts import VixDiskLibAdapterType, VixDiskLibDiskType, VixDiskOpenFlags, VixDiskLibHwVersion
 
-from .vixBase import VixBase
-from .vixDiskBase import VixDiskBase
-from .vixDisk import VixDisk
-
 # expose some of these to python
 VixDiskLib_SectorSize           = 512
 VixDiskLib_DefaultBlockSize     = 1048576
@@ -74,6 +70,20 @@ class VixDiskLib_CreateParams(object):
 
 # Backward-compatible alias for existing __all__ export.
 VixDiskLibCreateParams = VixDiskLib_CreateParams
+
+
+def __getattr__(name):
+    if name == "VixBase":
+        from .vixBase import VixBase as value
+    elif name == "VixDiskBase":
+        from .vixDiskBase import VixDiskBase as value
+    elif name == "VixDisk":
+        from .vixDisk import VixDisk as value
+    else:
+        raise AttributeError(name)
+
+    globals()[name] = value
+    return value
 
     
     
