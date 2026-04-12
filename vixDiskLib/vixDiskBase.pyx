@@ -143,11 +143,8 @@ cdef class VixDiskBase(VixBase):
         cdef VixDiskLibInfo *info
         vix_error = VixDiskLib_GetInfo(self.handle, &info)
         if vix_error != VIX_OK:
-            VixDiskLib_FreeInfo(info)
             self._handleError("Error getting info for: %s" % self.vmdk_path, vix_error)
             
-        VixDiskLib_FreeInfo(info)
-        
         biosGeo = {
             "cylinders": info.biosGeo.cylinders, 
             "heads": info.biosGeo.heads, 
@@ -165,6 +162,8 @@ cdef class VixDiskBase(VixBase):
             'adapterType': info.adapterType,
             'links' : info.numLinks,
             'blocks' : info.capacity / SECTORS_PER_BLOCK}
+
+        VixDiskLib_FreeInfo(info)
         return pyinfo
         
     def read(self, VixDiskLibSectorType offset, uint32 nblocks=1):
@@ -460,4 +459,3 @@ cdef Bool clone_progress_func(void* data, int percent):
 cdef Bool create_progress_func(void* data, int percent):
     print "percent: %d" % percent
     return TRUE
-
