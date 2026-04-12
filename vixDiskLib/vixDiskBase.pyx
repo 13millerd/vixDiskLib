@@ -311,6 +311,8 @@ cdef class VixDiskBase(VixBase):
     
     def _create_local(self, path, create_params):
         cdef VixDiskLibCreateParams params
+        cdef bytes path_bytes = _ensure_bytes(path)
+        memset(&params, 0, sizeof(params))
 
         params.adapterType  = <VixDiskLibAdapterType>create_params.adapter_type
         # total capacity in sectors
@@ -327,13 +329,21 @@ cdef class VixDiskBase(VixBase):
         log.debug( "disktype: %s" % str(create_params.disk_type) )
         log.debug( "hwversion: %s" % str(create_params.hw_version) )
 
-        vixError = VixDiskLib_Create(self.conn, path, &params, <VixDiskLibProgressFunc>create_progress_func, NULL)
+        vixError = VixDiskLib_Create(
+            self.conn,
+            PyBytes_AsString(path_bytes),
+            &params,
+            <VixDiskLibProgressFunc>create_progress_func,
+            NULL,
+        )
         if vixError != VIX_OK:
             self._handleError("Error creating vmdk", vixError)
             
     def _create_remote(self, dest_path, local_path, create_params):
         cdef VixDiskLibCreateParams params
         cdef VixDiskLibHandle srcHandle
+        cdef bytes dest_path_bytes = _ensure_bytes(dest_path)
+        cdef bytes local_path_bytes = _ensure_bytes(local_path)
         
         # 1) make a local connection
         cdef VixDiskLibConnection local_conn
@@ -352,12 +362,12 @@ cdef class VixDiskBase(VixBase):
         params.diskType     = <VixDiskLibDiskType>create_params.disk_type
         params.hwVersion    = create_params.hw_version
         
-        vixError = VixDiskLib_Create(local_conn, local_path, &(params), NULL, NULL)
+        vixError = VixDiskLib_Create(local_conn, PyBytes_AsString(local_path_bytes), &(params), NULL, NULL)
         if vixError != VIX_OK:
             self._handleError("Error creating vmdk", vixError)
         
         # 3) Check how much space we'll need
-        vixError = VixDiskLib_Open(local_conn, local_path, 0, &srcHandle)
+        vixError = VixDiskLib_Open(local_conn, PyBytes_AsString(local_path_bytes), 0, &srcHandle)
         if vixError != VIX_OK:
             self._handleError("Error opening " + local_path, vixError)
             
@@ -370,13 +380,13 @@ cdef class VixDiskBase(VixBase):
         print("Required space for cloning: %d" % spaceNeeded)
         
         # 4) Start cloning the empty drive over
-        vixError = VixDiskLib_Clone(self.conn, dest_path, local_conn, local_path,
+        vixError = VixDiskLib_Clone(self.conn, PyBytes_AsString(dest_path_bytes), local_conn, PyBytes_AsString(local_path_bytes),
                                  &params, <VixDiskLibProgressFunc>clone_progress_func, NULL, TRUE)
         if vixError != VIX_OK:
             self._handleError("Error cloning disk to %s" % dest_path, vixError)
 
         # 5) Clean up
-        vixError = VixDiskLib_Unlink(local_conn, local_path)
+        vixError = VixDiskLib_Unlink(local_conn, PyBytes_AsString(local_path_bytes))
         if vixError != VIX_OK:
             self._handleError("Error unlinking disk "+local_path, vixError)
             
