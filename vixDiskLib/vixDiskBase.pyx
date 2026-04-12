@@ -22,7 +22,6 @@ DTYPE  = np.uint8
 ctypedef np.uint8_t DTYPE_t
 
 cdef int DEFAULT_BLOCK_SIZE     = 1024
-cdef uint32 SECTORS_PER_BLOCK   = DEFAULT_BLOCK_SIZE // VIXDISKLIB_SECTOR_SIZE
 
 cdef unsigned short TRUE = 1
 cdef unsigned short FALSE = 0
@@ -86,6 +85,7 @@ cdef class VixDiskBase(VixBase):
         if size % VIXDISKLIB_SECTOR_SIZE:
             raise VixDiskLibError("block size is not the integral multiple of sector size %d\n" % VIXDISKLIB_SECTOR_SIZE)
         self._block_size = size
+        self.sectors_per_block = self._block_size // VIXDISKLIB_SECTOR_SIZE
     
     block_size = property(_getblocksize, _setblocksize,
                 doc="The block size.")
@@ -173,7 +173,7 @@ cdef class VixDiskBase(VixBase):
             'capacity': info.capacity,
             'adapterType': info.adapterType,
             'links' : info.numLinks,
-            'blocks' : info.capacity // SECTORS_PER_BLOCK}
+            'blocks' : info.capacity // self.sectors_per_block}
 
         VixDiskLib_FreeInfo(info)
         return pyinfo

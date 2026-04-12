@@ -1,91 +1,89 @@
 Usage Guide
 ===========
 
-This guide covers the public Python API exposed by the wrapper and how the
-pieces fit together in normal workflows.
+This guide describes the public API that is actually implemented by the
+wrapper today.
 
 Overview
 --------
 
-The package exposes these main entry points:
+Primary public entry points:
 
-* ``VixCredentials`` for remote VMware authentication parameters
-* ``VixDiskLib_CreateParams`` for disk creation inputs
-* ``VixDisk`` as the high-level disk object
-* ``VixDiskBase`` as the lower-level disk object that implements most methods
-* constants in ``consts.py`` such as ``VixDiskLibDiskType`` and
-  ``VixDiskLibAdapterType``
+* ``VixCredentials``
+* ``VixDiskLib_CreateParams``
+* ``VixDiskLibCreateParams``
+* ``VixDisk``
+* ``VixDiskBase``
+* ``VixBase``
+* ``resolve_runtime_paths``
+* constants exported from ``vixDiskLib`` and ``vixDiskLib.consts``
 
 Importing
 ---------
 
-Basic import:
-
 .. code-block:: python
 
    import vixDiskLib
-   from vixDiskLib import VixDisk, VixCredentials, VixDiskLib_CreateParams
-
-Common constants:
-
-.. code-block:: python
-
    from vixDiskLib import (
-       VixDiskLibDiskType,
-       VixDiskLibAdapterType,
-       VixDiskLibHwVersion,
-       VixDiskOpenFlags,
-       VixDiskLib_SectorSize,
+       VixCredentials,
+       VixDisk,
+       VixDiskBase,
+       VixDiskLib_CreateParams,
        VixDiskLib_DefaultBlockSize,
+       VixDiskLib_SectorSize,
+       VixDiskLib_SectorsPerBlock,
    )
 
-Core Concepts
--------------
+   from vixDiskLib.consts import (
+       VixDiskLibAdapterType,
+       VixDiskLibDiskType,
+       VixDiskLibHwVersion,
+       VixDiskOpenFlags,
+   )
 
-Connection model
-^^^^^^^^^^^^^^^^
+Runtime Requirements
+--------------------
 
-The wrapper uses two broad modes:
+The Python package depends on:
 
-* local mode: instantiate ``VixDisk()`` without credentials
-* remote mode: instantiate ``VixDisk(credentials=...)`` with ``VixCredentials``
+* ``numpy``
 
-Remote mode uses VMware connection parameters and can use optimized transport
-paths via ``connect(snapshotRef=..., transport=...)``.
+The native extension also requires VMware VDDK shared libraries at runtime.
+They are not bundled by this project.
 
-Block units
-^^^^^^^^^^^
-
-Read and write offsets are expressed in wrapper block units, not bytes. By
-default:
-
-* sector size is ``512`` bytes
-* wrapper block size is ``1024`` sectors
-* one wrapper block is ``524288`` bytes
-
-The package also exports ``VixDiskLib_DefaultBlockSize = 1048576`` in Python,
-but actual I/O methods in ``VixDiskBase`` default to ``block_size=1024``. When
-using the API, trust the object's ``block_size`` and ``sectors_per_block``
-properties for actual I/O sizing.
-
-Runtime path resolution
-^^^^^^^^^^^^^^^^^^^^^^^
-
-The wrapper can resolve VDDK runtime paths from:
+Runtime path resolution can come from:
 
 * constructor arguments ``libdir=`` and ``config=``
-* environment variables such as ``VIXDISKLIB_LIBDIR``
-* wrapper config files such as ``~/.vixdisklib.conf``
-* common default VDDK install locations
+* environment variables ``VIXDISKLIB_LIBDIR`` and ``VIXDISKLIB_CONFIG``
+* wrapper config file selected by ``VIXDISKLIB_WRAPPER_CONFIG``
+* ``~/.vixdisklib.conf``
+* ``./vixdisklib.conf``
+* common default VDDK install paths
+
+``VIXDISKLIB_ROOT`` can be used to influence discovery of common VDDK install
+roots.
+
+Example wrapper config:
+
+.. code-block:: ini
+
+   [vixDiskLib]
+   libdir=/usr/lib/vmware-vix-disklib/lib64
+   config=/path/to/vixDiskLib.config
 
 Credentials
 -----------
 
-``VixCredentials(vmxSpec, host, username, password)`` stores the connection
-inputs for remote access.
+``VixCredentials(vmxSpec, host, username, password)`` stores the currently
+supported remote-authentication inputs.
 
-``vmxSpec`` may be a managed object reference. If it does not already start
-with ``moref=``, the wrapper adds that prefix automatically.
+Behavior:
+
+* ``vmxSpec`` is stored on the object
+* if ``vmxSpec`` does not start with ``moref=``, the wrapper prefixes it
+  during ``VixBase`` initialization
+* username/password authentication is the only Python-level credential mode
+  currently exposed
 
 Example:
 
@@ -98,40 +96,50 @@ Example:
        password="secret",
    )
 
-You can then create a disk object with:
+Create Params
+-------------
 
-.. code-block:: python
+``VixDiskLib_CreateParams(disk_type, adapter_type, hw_version, blocks)``
+stores the fields passed to the wrapper's create APIs.
 
-   disk = VixDisk(credentials=creds)
+``blocks`` is expressed in wrapper block units, not sectors or bytes.
 
 Connection Lifecycle
 --------------------
 
-Create an object
-^^^^^^^^^^^^^^^^
-
-Local mode:
+Construct a local object:
 
 .. code-block:: python
 
    disk = VixDisk()
 
-Remote mode:
+Construct a remote object:
 
 .. code-block:: python
 
-   disk = VixDisk(credentials=creds, libdir="/usr/lib/vmware-vix-disklib/lib64")
+   disk = VixDisk(credentials=creds)
+
+Constructor parameters implemented by ``VixDiskBase``:
+
+* ``credentials=None``
+* ``libdir=None``
+* ``config=None``
+* ``block_size=1024``
+* ``callback=None`` is accepted but not used by the current implementation
 
 Connect
 ^^^^^^^
 
 Use ``connect(snapshotRef=None, transport=None, readonly=True)``.
 
-Important parameters:
+Supported behavior:
 
-* ``snapshotRef``: managed object reference for the VM snapshot to access
-* ``transport``: optional VDDK transport mode hint
-* ``readonly``: whether the connection should be optimized for read-only access
+* local objects can call ``connect()`` without credentials
+* remote objects can pass ``snapshotRef`` for snapshot access
+* callers can select a transport hint with ``transport=``
+* the wrapper passes both ``snapshotRef`` and ``transport`` to
+  ``VixDiskLib_ConnectEx``
+* ``readonly`` defaults to ``True``
 
 Example:
 
@@ -139,49 +147,50 @@ Example:
 
    disk.connect(snapshotRef="snapshot-456", transport="nbdssl", readonly=True)
 
-Disconnect and cleanup
-^^^^^^^^^^^^^^^^^^^^^^
+Disconnect
+^^^^^^^^^^
 
-Normal shutdown:
+Use ``disconnect()`` after all open disks have been closed.
 
-.. code-block:: python
+Other lifecycle helpers implemented on ``VixBase``:
 
-   disk.disconnect()
+* ``cleanup()``
+* ``initialize()``
+* ``finalize()``
+* ``reset()``
 
-Other lifecycle helpers:
+Open and Close
+--------------
 
-* ``cleanup()`` performs VDDK cleanup after unclean shutdowns
-* ``reset()`` finalizes and reconnects
-* ``finalize()`` frees native resources and exits the library
-
-Opening and Closing Disks
--------------------------
-
-Open a VMDK:
+Open a disk after connecting:
 
 .. code-block:: python
 
    disk.open("[datastore1] vm/vm.vmdk")
 
-Writable opens require a non-read-only connection:
+Writable flow:
 
 .. code-block:: python
 
    disk.connect(snapshotRef="snapshot-456", readonly=False)
    disk.open("[datastore1] vm/vm.vmdk")
 
-Single-link open:
+Single-link mode:
 
 .. code-block:: python
 
    disk.open("[datastore1] vm/vm.vmdk", single=True)
 
-Close and reopen:
+Implemented helpers:
 
-.. code-block:: python
+* ``open(path, single=False)``
+* ``close()``
+* ``reopen()``
 
-   disk.close()
-   disk.reopen()
+Transport inspection is only available after ``open()``:
+
+* ``transport_mode`` returns the active transport mode for the open handle
+* ``available_modes`` returns the list from ``VixDiskLib_ListTransportModes()``
 
 Disk Information
 ----------------
@@ -195,7 +204,7 @@ Use ``info()`` after ``open()``:
    print(info["blocks"])
    print(info["adapterType"])
 
-The returned mapping includes:
+The returned mapping contains:
 
 * ``bios``
 * ``physGeo``
@@ -204,41 +213,103 @@ The returned mapping includes:
 * ``links``
 * ``blocks``
 
-Transport information:
+Units:
 
-* ``transport_mode`` property returns the active mode after ``open()``
-* ``available_modes`` property lists transport modes after ``open()``
+* ``capacity`` is in native VDDK sectors
+* ``blocks`` is in wrapper blocks, computed as ``capacity // sectors_per_block``
 
-Reading Data
-------------
+Block Size Semantics
+--------------------
+
+The wrapper exposes a configurable block layer on top of VDDK sectors.
+
+Current exported defaults:
+
+* ``VixDiskLib_SectorSize == 512``
+* ``VixDiskLib_DefaultBlockSize == 1024``
+* ``VixDiskLib_SectorsPerBlock == 2``
+
+``block_size`` behavior:
+
+* default constructor value is ``1024`` bytes
+* callers may override it in the constructor
+* callers may change it later through the property setter
+* the value must be an integral multiple of ``VixDiskLib_SectorSize``
+* ``sectors_per_block`` is derived from the current ``block_size``
+
+Examples:
+
+* default wrapper sizing: ``block_size=1024``, ``sectors_per_block=2``
+* 4 KiB wrapper sizing: ``block_size=4096``, ``sectors_per_block=8``
+
+Changing ``block_size`` changes how these public APIs interpret wrapper blocks:
+
+* ``info()``
+* ``read()``
+* ``write()``
+* ``create()``
+* ``run_read_workload()``
+
+Reading
+-------
 
 Use ``read(offset, nblocks=1)``.
 
-``offset`` is in wrapper blocks, not bytes.
+``offset`` and ``nblocks`` are expressed in wrapper block units, not bytes.
 
 Example:
 
 .. code-block:: python
 
-   block = disk.read(0)
-   next_four = disk.read(1, nblocks=4)
+   first_block = disk.read(0)
+   next_two = disk.read(1, nblocks=2)
 
-Returned values are NumPy arrays of ``uint8``.
+The return value is a NumPy ``uint8`` array sized to
+``nblocks * block_size`` bytes.
 
 Sequential iteration
 ^^^^^^^^^^^^^^^^^^^^
 
-``VixDisk.iter(nblocks=1)`` yields blocks across the open disk:
+``VixDisk.iter(nblocks=1)`` yields sequential reads across the open disk:
 
 .. code-block:: python
 
    for chunk in disk.iter(nblocks=8):
        consume(chunk)
 
-Timed read workloads
-^^^^^^^^^^^^^^^^^^^^
+Writing
+-------
 
-``run_read_workload(...)`` executes repeated reads for performance testing.
+Use ``write(offset, nblocks, buff)``.
+
+Requirements:
+
+* the connection must have been established with ``readonly=False``
+* a disk must already be open
+* ``buff`` must be a NumPy ``uint8`` array
+* the buffer must be large enough for ``nblocks * block_size`` bytes
+
+Example:
+
+.. code-block:: python
+
+   import numpy as np
+
+   payload = np.zeros(disk.block_size * 2, dtype=np.uint8)
+   disk.write(0, 2, payload)
+
+Read Workload Helpers
+---------------------
+
+The wrapper exposes a helper method for timed read workloads:
+
+``run_read_workload(mode="random", duration_secs=300.0, nblocks=1,
+start_block=0, stop_block=None, seed=None, batch_size=256)``
+
+Implemented modes:
+
+* ``"random"``
+* ``"sequential"``
 
 Example:
 
@@ -254,62 +325,50 @@ Example:
        batch_size=128,
    )
 
-The returned mapping includes fields such as:
+This helper is separate from normal ``read()`` behavior. It does not make
+ordinary ``read()`` calls random. It is only a workload-generation and stats
+API.
 
+Returned fields include:
+
+* ``mode``
+* ``duration_secs``
+* ``elapsed_secs``
 * ``operations``
 * ``blocks_read``
 * ``bytes_read``
-* ``elapsed_secs``
 * ``iops``
 * ``throughput_mib_per_sec``
+* ``start_block``
+* ``stop_block``
+* ``nblocks``
+* ``batch_size``
+* ``seed``
 
-Writing Data
-------------
+Metadata Helpers
+----------------
 
-Use ``write(offset, nblocks, buff)``.
-
-Requirements:
-
-* the connection must have been opened with ``readonly=False``
-* a disk must already be open
-* ``buff`` must be a NumPy ``uint8`` array
-* the buffer must contain enough bytes for ``nblocks``
+Use ``getMetadata()`` and ``setMetadata(metadata)`` on an open disk handle.
 
 Example:
 
 .. code-block:: python
 
-   import numpy as np
-
-   disk.connect(snapshotRef="snapshot-456", readonly=False)
-   disk.open("[datastore1] vm/vm.vmdk")
-
-   payload = np.zeros(disk.block_size * 2, dtype=np.uint8)
-   disk.write(0, 2, payload)
-
-Metadata
---------
-
-Read metadata:
-
-.. code-block:: python
-
    metadata = disk.getMetadata()
-   print(metadata)
-
-Write metadata:
-
-.. code-block:: python
 
    disk.setMetadata({
        "owner": "backup-service",
        "purpose": "test",
    })
 
-Creating Disks
---------------
+``getMetadata()`` returns a dictionary whose values are byte strings.
 
-Create parameters are passed with ``VixDiskLib_CreateParams``:
+Disk Creation
+-------------
+
+Create parameters are passed through ``VixDiskLib_CreateParams``.
+
+Example:
 
 .. code-block:: python
 
@@ -320,15 +379,15 @@ Create parameters are passed with ``VixDiskLib_CreateParams``:
        blocks=2048,
    )
 
-Local creation:
+Local create:
 
 .. code-block:: python
 
-   disk = VixDisk()
+   disk = VixDisk(block_size=4096)
    disk.connect(readonly=False)
    disk.create("/tmp/newdisk.vmdk", params)
 
-Remote creation:
+Remote create:
 
 .. code-block:: python
 
@@ -340,117 +399,62 @@ Remote creation:
        local_path="/tmp/staging.vmdk",
    )
 
-The remote create path stages a local temporary disk and clones it to the
-destination.
+For remote creation, the current wrapper creates a local staging disk and then
+clones it to the remote destination.
 
-Disk Maintenance and Management
--------------------------------
+Maintenance Helpers
+-------------------
 
-The wrapper also exposes:
+Implemented public helpers:
 
-* ``unlink(path)`` to delete disk extents
-* ``shrink()`` to shrink an open disk
-* ``grow(path, size, update_geometry=False)`` to grow a disk
-* ``defragment()`` to defragment an open disk
-* ``rename(source, destination)`` to rename a virtual disk
-* ``needs_repair(filename, repair=False)`` to check or attempt repair
+* ``unlink(path)``
+* ``shrink()``
+* ``grow(path, size, update_geometry=False)``
+* ``defragment()``
+* ``rename(source, destination)``
+* ``needs_repair(filename, repair=False)``
 
-Examples:
+Unimplemented public methods:
 
-.. code-block:: python
+* ``createChild()``
+* ``clone(...)``
+* ``attach()``
 
-   disk.grow("/tmp/newdisk.vmdk", size=1024 * 1024 * 1024)
-   disk.rename("/tmp/old.vmdk", "/tmp/new.vmdk")
-   disk.unlink("/tmp/new.vmdk")
+Limitations and Non-Exposed Features
+------------------------------------
 
-Properties
-----------
+The wrapper does not currently expose every VDDK capability.
 
-``VixBase`` exposes:
+Not exposed as public Python APIs:
 
-* ``config``
-* ``libdir``
-* ``readonly``
-
-``VixDiskBase`` exposes:
-
-* ``block_size``
-* ``transport_mode``
-* ``available_modes``
+* allocated-block query APIs such as ``VixDiskLib_QueryAllocatedBlocks``
+* allocated-block chunk-size selection
+* alternate VDDK credential modes such as session or ticket credentials
+* caller-supplied progress callbacks
+* connection-parameter inspection helpers
 
 Logging
 -------
 
-The wrapper emits Python ``logging`` records but does not configure handlers or
-files by default.
+The wrapper emits Python ``logging`` records but does not install handlers.
 
-Example:
+Useful logger names:
 
-.. code-block:: python
-
-   import logging
-
-   logging.basicConfig(level=logging.DEBUG)
-
-   logging.getLogger("vixDiskLib.base").setLevel(logging.DEBUG)
-   logging.getLogger("vixDiskLib.vixDiskBase").setLevel(logging.DEBUG)
-
-Common Workflow Examples
-------------------------
-
-Read-only remote workflow
-^^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. code-block:: python
-
-   from vixDiskLib import VixCredentials, VixDisk
-
-   creds = VixCredentials("vm-123", "vcenter.example.com", "user", "pass")
-   disk = VixDisk(credentials=creds)
-   disk.connect(snapshotRef="snapshot-456", readonly=True)
-   disk.open("[datastore1] vm/vm.vmdk")
-
-   info = disk.info()
-   first_block = disk.read(0)
-
-   disk.close()
-   disk.disconnect()
-
-Writable workflow
-^^^^^^^^^^^^^^^^^
-
-.. code-block:: python
-
-   import numpy as np
-   from vixDiskLib import VixDisk
-
-   disk = VixDisk()
-   disk.connect(readonly=False)
-   disk.open("/tmp/test.vmdk")
-
-   data = np.ones(disk.block_size, dtype=np.uint8)
-   disk.write(0, 1, data)
-
-   disk.close()
-   disk.disconnect()
+* ``vixDiskLib.base``
+* ``vixDiskLib.vixDiskBase``
 
 Troubleshooting
 ---------------
 
-Import works, but ``VixDisk`` fails to load
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Import works but ``VixDisk`` cannot perform native operations
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-This usually means Python can import the package, but the VMware VDDK shared
-libraries are not installed or not discoverable on the target system.
+This usually means Python can import the package, but the VMware VDDK runtime
+libraries are missing or not discoverable.
 
-Logging is enabled but nothing is printed
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Offsets or buffer sizes seem wrong
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The wrapper only emits log records. The consuming application must configure
-handlers, levels, and destinations.
-
-Read or write offsets look wrong
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-The API uses wrapper blocks, not bytes. Confirm ``block_size`` and
-``sectors_per_block`` before constructing offsets and NumPy buffers.
+The wrapper API uses wrapper block units, not bytes. Confirm the current
+``block_size`` and ``sectors_per_block`` before constructing offsets, block
+counts, and NumPy buffers.
