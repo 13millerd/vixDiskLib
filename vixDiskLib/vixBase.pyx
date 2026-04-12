@@ -5,6 +5,7 @@ from vixDiskLib.common cimport *
 from vixDiskLib.vddk cimport *
 
 from vixDiskLib.vixExceptions import VixDiskLibError, VixDiskUnimplemented
+from vixDiskLib.runtime_config import resolve_runtime_paths
 
 log = logging.getLogger("vixDiskLib.base")
 
@@ -48,6 +49,10 @@ cdef class VixBase(object):
         self.is_remote  = False
         self._libdir    = None
         self._config    = None
+
+        resolved_paths = resolve_runtime_paths(libdir=libdir, config=config)
+        libdir = resolved_paths["libdir"]
+        config = resolved_paths["config"]
         
         if credentials:
             if credentials.vmxSpec:
