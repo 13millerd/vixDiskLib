@@ -2,9 +2,9 @@
 import logging, os.path
 from vixDiskLib.vixExceptions import VixDiskLibError, VixDiskUnimplemented
 
-from common cimport *
-from vddk cimport *
-cimport vixBase
+from vixDiskLib.common cimport *
+from vixDiskLib.vddk cimport *
+cimport vixDiskLib.vixBase as vixBase
 cimport numpy as np
 
 # "cimport" is used to import special compile-time information
@@ -13,7 +13,7 @@ cimport numpy as np
 import numpy as np
 
 
-from vixBase cimport *
+from vixDiskLib.vixBase cimport *
 
 log = logging.getLogger("vixDiskLib.vixDiskBase")
 
@@ -22,7 +22,7 @@ DTYPE  = np.uint8
 ctypedef np.uint8_t DTYPE_t
 
 cdef int DEFAULT_BLOCK_SIZE     = 1024
-cdef uint32 SECTORS_PER_BLOCK   = DEFAULT_BLOCK_SIZE/VIXDISKLIB_SECTOR_SIZE
+cdef uint32 SECTORS_PER_BLOCK   = DEFAULT_BLOCK_SIZE // VIXDISKLIB_SECTOR_SIZE
 
 cdef unsigned short TRUE = 1
 cdef unsigned short FALSE = 0
@@ -31,6 +31,12 @@ cdef truth(value):
     if value:
         return TRUE
     return FALSE
+
+
+cdef bytes _ensure_bytes(value):
+    if isinstance(value, bytes):
+        return value
+    return str(value).encode("utf-8")
 
 cdef class VixDiskBase(VixBase):
     """ A file IO interface to the vixDiskLib SDK """
@@ -45,7 +51,7 @@ cdef class VixDiskBase(VixBase):
         self.opened = False
         self._transport_mode = None
         self._block_size = block_size
-        self.sectors_per_block = self._block_size / VIXDISKLIB_SECTOR_SIZE
+        self.sectors_per_block = self._block_size // VIXDISKLIB_SECTOR_SIZE
         
     def getTransportMode(self):
         """
@@ -66,7 +72,7 @@ cdef class VixDiskBase(VixBase):
         """
         if not self.opened:
             raise VixDiskLibError("Transport mode is not available until a disk is opened.")
-        return VixDiskLib_ListTransportModes().split(":")
+        return PyUnicode_FromString(VixDiskLib_ListTransportModes()).split(":")
     available_modes = property(getAvailableTransportModes)
     
     def _getblocksize(self):
@@ -87,6 +93,8 @@ cdef class VixDiskBase(VixBase):
         :param path: Path to the vmdk.  Example: [System-Disk] DEV-BOX-01/DEV-BOX-01.vmdk
         :param single: Open the disk in single mode.
         """
+        cdef bytes path_bytes = _ensure_bytes(path)
+        cdef int _flag
         self.vmdk_path = path
         
         if not self.connected:
@@ -103,12 +111,12 @@ cdef class VixDiskBase(VixBase):
                 _flag |= VIXDISKLIB_FLAG_OPEN_SINGLE_LINK
         log.debug("Opening drive: [flags: %d] %s" % (_flag, self.vmdk_path))
         
-        vix_error = VixDiskLib_Open(self.conn, self.vmdk_path, _flag, &(self.handle))
+        vix_error = VixDiskLib_Open(self.conn, PyBytes_AsString(path_bytes), _flag, &(self.handle))
         if vix_error != VIX_OK:
             self._handleError("Error opening %s" % self.vmdk_path, vix_error)
         self.opened = True
         
-        self._transport_mode = VixDiskLib_GetTransportMode(self.handle)
+        self._transport_mode = PyUnicode_FromString(VixDiskLib_GetTransportMode(self.handle))
         
     def close(self):
         """
@@ -161,7 +169,7 @@ cdef class VixDiskBase(VixBase):
             'capacity': info.capacity,
             'adapterType': info.adapterType,
             'links' : info.numLinks,
-            'blocks' : info.capacity / SECTORS_PER_BLOCK}
+            'blocks' : info.capacity // SECTORS_PER_BLOCK}
 
         VixDiskLib_FreeInfo(info)
         return pyinfo
@@ -257,7 +265,7 @@ cdef class VixDiskBase(VixBase):
             if vixError != VIX_OK:
                 self._handleError("Error getting metadata", vixError)
                 
-            metadata[key] = val.tostring()[:-1]
+            metadata[PyUnicode_FromString(key)] = val.tobytes()[:-1]
             key += (1 + strlen(key))
         return metadata
     
@@ -267,13 +275,21 @@ cdef class VixDiskBase(VixBase):
         
         :param metadata: The metadata to be written to the drive.
         """
+        cdef bytes name_bytes
+        cdef bytes value_bytes
         log.debug("Getting metadata for the disk")
         
         if not self.connected:
             raise VixDiskLibError("Currently not connected, and trying to open vmdk")
         
         for name, value in metadata.items():
-            vixError = VixDiskLib_WriteMetadata(self.handle, PyString_AsString(name), PyString_AsString(value))
+            name_bytes = _ensure_bytes(name)
+            value_bytes = _ensure_bytes(value)
+            vixError = VixDiskLib_WriteMetadata(
+                self.handle,
+                PyBytes_AsString(name_bytes),
+                PyBytes_AsString(value_bytes),
+            )
             if vixError != VIX_OK:
                 self._handleError("Error writing metadata: %s, %s" % (name, value), vixError)
     
@@ -351,7 +367,7 @@ cdef class VixDiskBase(VixBase):
             vixError = VixDiskLib_Close(srcHandle)
             if vixError != VIX_OK:
                 self._handleError("Error closing "+local_path, vixError)
-        print "Required space for cloning: %d" % spaceNeeded
+        print("Required space for cloning: %d" % spaceNeeded)
         
         # 4) Start cloning the empty drive over
         vixError = VixDiskLib_Clone(self.conn, dest_path, local_conn, local_path,
@@ -379,7 +395,8 @@ cdef class VixDiskBase(VixBase):
         parent disk, the child (redo log) will be orphaned.
         Unlinking the child does not affect the parent.
         """
-        vixError = VixDiskLib_Unlink(self.conn, PyString_AsString(path))
+        cdef bytes path_bytes = _ensure_bytes(path)
+        vixError = VixDiskLib_Unlink(self.conn, PyBytes_AsString(path_bytes))
         if vixError != VIX_OK:
             self._handleError("Error unlinking disk", vixError)
             
@@ -395,7 +412,8 @@ cdef class VixDiskBase(VixBase):
         """
         Grows an existing disk, only local disks are grown.
         """
-        vixError = VixDiskLib_Grow(self.conn, PyString_AsString(path), 
+        cdef bytes path_bytes = _ensure_bytes(path)
+        vixError = VixDiskLib_Grow(self.conn, PyBytes_AsString(path_bytes), 
                        size, truth(update_geometry), NULL, NULL)
         if vixError != VIX_OK:
             self._handleError("Error growing disk", vixError)
@@ -412,7 +430,9 @@ cdef class VixDiskBase(VixBase):
         """
         Renames a virtual disk.
         """
-        vixError = VixDiskLib_Rename(PyString_AsString(source), PyString_AsString(destination))
+        cdef bytes source_bytes = _ensure_bytes(source)
+        cdef bytes destination_bytes = _ensure_bytes(destination)
+        vixError = VixDiskLib_Rename(PyBytes_AsString(source_bytes), PyBytes_AsString(destination_bytes))
         if vixError != VIX_OK:
             self._handleError("Error renaming disk", vixError)
         
@@ -434,7 +454,8 @@ cdef class VixDiskBase(VixBase):
         """
         Check a sparse disk for internal consistency.
         """
-        vixError = VixDiskLib_CheckRepair(self.conn, PyString_AsString(filename), truth(repair))
+        cdef bytes filename_bytes = _ensure_bytes(filename)
+        vixError = VixDiskLib_CheckRepair(self.conn, PyBytes_AsString(filename_bytes), truth(repair))
         if vixError != VIX_OK:
             self._handleError("Error renaming disk", vixError)
         return repair == TRUE
@@ -457,5 +478,5 @@ cdef Bool clone_progress_func(void* data, int percent):
 # Progress callback for Create.
 #
 cdef Bool create_progress_func(void* data, int percent):
-    print "percent: %d" % percent
+    print("percent: %d" % percent)
     return TRUE

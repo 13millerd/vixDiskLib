@@ -26,6 +26,7 @@ vixDiskLib - python wrapper for vixDiskLib (in C)
 '''
 import os, os.path
 import platform
+import re
 
 from distutils.core import setup
 from Cython.Build import cythonize
@@ -34,7 +35,13 @@ import numpy
 location = os.path.abspath(os.path.dirname(__file__))
 os.chdir(location)
 
-version = open(os.path.join(location, "vixDiskLib", "__init__.py")).readline().split()[-1].strip("'")
+with open(os.path.join(location, "vixDiskLib", "__init__.py")) as fh:
+    version_match = re.search(r'__version__\s*=\s*[\'"]([^\'"]+)[\'"]', fh.read())
+
+if version_match is None:
+    raise RuntimeError("Unable to determine package version")
+
+version = version_match.group(1)
 
 # we need to make sure we have these to python modules in our path
 install_requires = ["Cython", "numpy"]
@@ -68,5 +75,4 @@ setup(
                    'Topic :: Software Development :: Libraries :: Python Modules',
                    ],
 )
-
 

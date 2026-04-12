@@ -1,5 +1,5 @@
 """ vixDiskLib Definitions """
-from common cimport *
+from vixDiskLib.common cimport *
 
 import numpy as np
 # "cimport" is used to import special compile-time information
@@ -810,4 +810,3 @@ cdef extern from "vixDiskLib.h":
     #  @param connectParams [out] Connection details to be free'ed.
     #  @return None.
     void VixDiskLib_FreeConnectParams(VixDiskLibConnectParams* connectParams)
-
