@@ -41,6 +41,19 @@ Not exposed today:
 * ``VixDiskLib_GetConnectParams``
 * ``VixDiskLib_FreeConnectParams``
 
+Allocated-Block Queries Are Not Exposed
+---------------------------------------
+
+The wrapper does not currently expose allocated-block enumeration APIs such as
+``VixDiskLib_QueryAllocatedBlocks``.
+
+Current impact:
+
+* callers cannot ask the wrapper for allocated extents or chunk lists
+* callers cannot select an allocated-block chunk size through the Python API
+* any chunk-sizing behavior remains entirely outside the current public wrapper
+  surface
+
 Progress Callbacks Are Not Configurable
 ---------------------------------------
 

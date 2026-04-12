@@ -5,9 +5,10 @@ Created on Jul 8, 2011
 '''
 import unittest, os.path
 
+import vixDiskLib
 from vixDiskLib.consts import VixDiskTransportModes
 from vixDiskLib.vixExceptions import VixDiskLibError
-from .utils import test_dir, get_connection, create_local_disk, default_disk_path
+from .utils import test_dir, get_connection, create_local_disk, default_disk_path, libdir, setupConfigs
 
 class TestLocalDisk(unittest.TestCase):
 
@@ -57,6 +58,45 @@ class TestLocalDisk(unittest.TestCase):
     def testBlockSize(self):
         self.assertEqual(self.disk.block_size, self.block_size, 
                          "Block sizes didn't match: %d %d" % (self.block_size, self.disk.block_size))
+
+    def testExportedDefaultBlockSizeMatchesConstructorDefault(self):
+        disk = vixDiskLib.VixDisk(libdir=libdir, config=setupConfigs())
+        try:
+            disk.connect(readonly=False)
+            self.assertEqual(disk.block_size, vixDiskLib.VixDiskLib_DefaultBlockSize)
+            self.assertEqual(disk.sectors_per_block, vixDiskLib.VixDiskLib_SectorsPerBlock)
+        finally:
+            if getattr(disk, "connected", False):
+                disk.disconnect()
+
+    def testChangingBlockSizeUpdatesDerivedValues(self):
+        self.assertEqual(self.disk.sectors_per_block, 2)
+        self.disk.block_size = 2048
+        self.assertEqual(self.disk.block_size, 2048)
+        self.assertEqual(self.disk.sectors_per_block, 4)
+
+    def testCustomBlockSizeIsUsedByInfoAndWorkloadHelpers(self):
+        self.disk.block_size = 2048
+        create_local_disk(self.disk, path=default_disk_path, blocks=4, fill=True)
+        self.disk.open(default_disk_path)
+        try:
+            info = self.disk.info()
+            self.assertEqual(info["blocks"], 4)
+
+            data = self.disk.read(0, 1)
+            self.assertEqual(data.size, self.disk.block_size)
+
+            stats = self.disk.run_read_workload(
+                mode="sequential",
+                duration_secs=0.02,
+                nblocks=1,
+                batch_size=4,
+            )
+            self.assertEqual(stats["mode"], "sequential")
+            self.assertGreater(stats["operations"], 0)
+            self.assertEqual(stats["bytes_read"] % self.disk.block_size, 0)
+        finally:
+            self.disk.close()
         
     def testCreate(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)

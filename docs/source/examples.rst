@@ -22,12 +22,30 @@ Use the VDDK-backed disk wrapper:
        password="mysecretpassword",
    )
 
-   disk = VixDisk(credentials=creds)
-   disk.connect(snapshotRef="snapshot-456", readonly=True)
+   disk = VixDisk(credentials=creds, block_size=4096)
+   disk.connect(snapshotRef="snapshot-456", transport="nbdssl", readonly=True)
    disk.open("[datastore1] vm/vm.vmdk")
 
    info = disk.info()
    first_block = disk.read(0)
+   stats = disk.run_read_workload(mode="random", duration_secs=5.0, nblocks=1)
+
+   disk.close()
+   disk.disconnect()
+
+Use the wrapper in local writable mode:
+
+.. code-block:: python
+
+   import numpy as np
+   from vixDiskLib import VixDisk
+
+   disk = VixDisk(block_size=1024)
+   disk.connect(readonly=False)
+   disk.open("/tmp/test.vmdk")
+
+   payload = np.zeros(disk.block_size, dtype=np.uint8)
+   disk.write(0, 1, payload)
 
    disk.close()
    disk.disconnect()

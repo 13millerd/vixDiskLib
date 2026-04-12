@@ -46,8 +46,8 @@ from .runtime_config import resolve_runtime_paths
 
 # expose some of these to python
 VixDiskLib_SectorSize           = 512
-VixDiskLib_DefaultBlockSize     = 1048576
-VixDiskLib_SectorsPerBlock      = VixDiskLib_DefaultBlockSize/VixDiskLib_SectorSize
+VixDiskLib_DefaultBlockSize     = 1024
+VixDiskLib_SectorsPerBlock      = VixDiskLib_DefaultBlockSize // VixDiskLib_SectorSize
 
 class VixCredentials(object):
     """ VixDiskLib Credentials to log into a vcenter or ESX server """
