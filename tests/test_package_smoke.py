@@ -16,7 +16,7 @@ import vixDiskLib
 
 
 def test_imports_without_native_extension():
-    assert vixDiskLib.__version__ == "0.9"
+    assert vixDiskLib.__version__ == "0.3.0"
     assert vixDiskLib.VixDiskLib_SectorSize == 512
     assert vixDiskLib.VixDiskLib_DefaultBlockSize == 1048576
     assert vixDiskLib.VixDiskLibCreateParams is vixDiskLib.VixDiskLib_CreateParams

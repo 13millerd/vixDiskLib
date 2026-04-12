@@ -1,4 +1,4 @@
-__version__ = "0.9"
+__version__ = "0.3.0"
 Version = __version__  # for backward compatibility
 
 """

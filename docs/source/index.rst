@@ -36,7 +36,7 @@ Install from a built wheel with:
 
 .. code-block:: bash
 
-   python -m pip install dist/vixdisklib-0.9-cp310-cp310-linux_x86_64.whl
+   python -m pip install dist/vixdisklib-0.3.0-cp310-cp310-linux_x86_64.whl
   
 TODO
 ----
