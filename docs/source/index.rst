@@ -10,6 +10,12 @@ vixDiskLib wrapper in Python
 
 :mod:`vixDiskLib` is a python wrapper to access the `VMware Virtual Disk Development Kit API <http://communities.vmware.com/community/developer/forums/vddk>`_.
 
+VDDK licensing prevents this project from redistributing the VMware runtime
+libraries. Users must acquire VMware Virtual Disk Development Kit (VDDK)
+themselves from Broadcom:
+
+https://developer.broadcom.com/sdks/vmware-virtual-disk-development-kit-vddk/latest
+
 Features
 --------
 
@@ -20,9 +26,17 @@ Features
 
 Installation
 ------------
-This will be uploaded to the Python Package Index when it becomes more stable, but for now you can download the code from github, then run:
+Install from a local checkout with:
 
-  $ sudo python ./setup.py install
+.. code-block:: bash
+
+   python -m pip install .
+
+Install from a built wheel with:
+
+.. code-block:: bash
+
+   python -m pip install dist/vixdisklib-0.9-cp310-cp310-linux_x86_64.whl
   
 TODO
 ----
