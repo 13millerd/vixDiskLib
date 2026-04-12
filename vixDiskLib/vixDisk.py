@@ -3,7 +3,7 @@
 '''
 
 from vixDiskLib.vixExceptions import VixDiskLibError
-from vixDiskBase import VixDiskBase
+from .vixDiskBase import VixDiskBase
         
 class VixDisk(VixDiskBase):
     """ A file IO interface to the vixDiskLib SDK """

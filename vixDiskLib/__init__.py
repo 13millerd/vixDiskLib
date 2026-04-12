@@ -1,5 +1,5 @@
-__version__ = '0.9'
-Version = __version__ # for backware compatibility
+__version__ = "0.9"
+Version = __version__  # for backward compatibility
 
 """
 This package wraps up the vix-disklib library from vmware, and creates binding for python.
@@ -30,23 +30,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 """
 
-__version__ = "0.2.1"
-
 __author__ = "Eric Plaster"
 
 __all__ = [
     'VixDiskLib_SectorSize', 'VixDiskLib_DefaultBlockSize', 'VixDiskLib_SectorsPerBlock',
     'VixDiskLibError', 'VixDiskUnimplemented', 'VixDiskLibAdapterType', 'VixDiskLibDiskType', 
-    'VixDiskOpenFlags', 'VixDiskLibHwVersion', 'VixCredentials', 'VixDiskLibCreateParams', 'VixDisk',
+    'VixDiskOpenFlags', 'VixDiskLibHwVersion', 'VixCredentials', 'VixDiskLibCreateParams',
+    'VixDiskLib_CreateParams', 'VixDisk',
     'VixDiskBase'
 ]
 
-from vixExceptions import VixDiskLibError, VixDiskUnimplemented
-from consts import VixDiskLibAdapterType, VixDiskLibDiskType, VixDiskOpenFlags, VixDiskLibHwVersion
+from .vixExceptions import VixDiskLibError, VixDiskUnimplemented
+from .consts import VixDiskLibAdapterType, VixDiskLibDiskType, VixDiskOpenFlags, VixDiskLibHwVersion
 
-from vixBase import VixBase
-from vixDiskBase import VixDiskBase
-from vixDisk import VixDisk
+from .vixBase import VixBase
+from .vixDiskBase import VixDiskBase
+from .vixDisk import VixDisk
 
 # expose some of these to python
 VixDiskLib_SectorSize           = 512
@@ -71,6 +70,10 @@ class VixDiskLib_CreateParams(object):
 
     def __str__(self):
         return "%d, %d, %d, %d" % (self.disk_type, self.adapter_type, self.hw_version, self.blocks)
+
+
+# Backward-compatible alias for existing __all__ export.
+VixDiskLibCreateParams = VixDiskLib_CreateParams
 
     
     

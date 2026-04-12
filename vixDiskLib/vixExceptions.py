@@ -1,5 +1,3 @@
-from exceptions import Exception
-
 class VixDiskLibError(Exception):
     """ VixDiskLib exception class """
     pass
