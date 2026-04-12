@@ -51,7 +51,9 @@ Documentation
    :numbered:
    
    requirements.rst
+   usage.rst
    vixDiskLib.rst
+   limitations.rst
    exceptions.rst
    examples.rst
    
