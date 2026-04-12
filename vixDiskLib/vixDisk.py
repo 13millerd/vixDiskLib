@@ -12,10 +12,10 @@ class VixDisk(VixDiskBase):
         """
         Returns an iterator that will read from the currently open disk using `nblocks`
         """
-        if not self.open:
+        if not self.opened:
             raise VixDiskLibError("Disk must be open to use the generator method")
         
         _info = self.info()
-        for b in xrange(0, _info['blocks'], step=nblocks):
+        for b in range(0, _info['blocks'], nblocks):
             yield self.read(b, nblocks)
     

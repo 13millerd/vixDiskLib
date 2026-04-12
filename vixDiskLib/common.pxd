@@ -41,14 +41,10 @@ cdef extern from *:
 
 # Copied from the Pyrex documentation...
 cdef extern from "Python.h":
-    # Return a new string object with a copy of the string v as value and
-    # length len on success, and NULL on failure. If v is NULL, the contents of
-    # the string are uninitialized.
-    object PyString_FromStringAndSize(char *v, int len)
-    object PyString_FromString(char *s)
-    
-    char* PyString_AsString(object)
-    int PyString_Size(object s)
+    object PyBytes_FromStringAndSize(char *v, int len)
+    char* PyBytes_AsString(object)
+    object PyUnicode_FromString(const_char_ptr u)
+    const_char_ptr PyUnicode_AsUTF8(object unicode) except NULL
 
     # Return a NUL-terminated representation of the contents of the object obj
     # through the output variables buffer and length. 
@@ -60,11 +56,11 @@ cdef extern from "Python.h":
     #
     # The buffer refers to an internal string buffer of obj, not a copy. The
     # data must not be modified in any way, unless the string was just created
-    # using PyString_FromStringAndSize(NULL, size). It must not be deallocated.
+    # using PyBytes_FromStringAndSize(NULL, size). It must not be deallocated.
     # If string is a Unicode object, this function computes the default
-    # encoding of string and operates on that. If string is not a string object
-    # at all, PyString_AsStringAndSize() returns -1 and raises TypeError.
-    int PyString_AsStringAndSize(object obj, char **buffer, Py_ssize_t* length) except -1
+    # encoding of string and operates on that. If string is not a bytes object
+    # at all, PyBytes_AsStringAndSize() returns -1 and raises TypeError.
+    int PyBytes_AsStringAndSize "PyBytes_AsStringAndSize"(object obj, char **buffer, Py_ssize_t* length) except -1
 
     # Returns a pointer to a read-only memory location containing arbitrary
     # data. The obj argument must support the single-segment readable buffer
@@ -89,9 +85,9 @@ cdef extern from "Python.h":
     void Py_INCREF(object)
     void Py_DECREF(object)
     
-    object PyCObject_FromVoidPtrAndDesc( void* cobj, void* desc, void (*destr)(void *, void *))
-    long PyInt_AsLong(object io)
-    long PyInt_AsUnsignedLongMask(object io)
+    object PyCapsule_FromVoidPtrAndDesc "PyCapsule_FromVoidPtr"( void* cobj, void* desc)
+    long PyLong_AsLong(object io)
+    long PyLong_AsUnsignedLongMask(object io)
     
 cdef extern from "stdio.h":
     int printf (char * format, ... )

@@ -68,6 +68,20 @@
 
   * Eric Plaster
 
+## Fork Maintenance
+
+This repository is maintained as a fork by David Miller &lt;13millerd@gmail.com&gt;.
+
+## Licensing
+
+This repository contains mixed-license material.
+
+Inherited upstream code remains under the MIT license and original notices are preserved.
+
+New contributions authored for this fork by David Miller are licensed under Apache License 2.0.
+
+See `MIT-LICENSE.txt`, `APACHE-2.0.txt`, `LICENSES.md`, and `NOTICE` for the licensing split.
+
 
 ## License 
 

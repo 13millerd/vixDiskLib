@@ -1,17 +1,30 @@
 
 import logging, time
 
-from common cimport *
-from vddk cimport *
+from vixDiskLib.common cimport *
+from vixDiskLib.vddk cimport *
 
 from vixDiskLib.vixExceptions import VixDiskLibError, VixDiskUnimplemented
-from vddk cimport *
+from vixDiskLib.runtime_config import resolve_runtime_paths
 
 log = logging.getLogger("vixDiskLib.base")
 
 # using a function because cython still has issues with lambdas
 def usleep(x):
     return time.sleep(x/1000000.0)
+
+
+cdef bytes _ensure_bytes(value):
+    if value is None:
+        return b""
+    if isinstance(value, bytes):
+        return value
+    return str(value).encode("utf-8")
+
+
+cdef char *_dup_text(value):
+    cdef bytes encoded = _ensure_bytes(value)
+    return strdup(PyBytes_AsString(encoded))
 
 cdef int VIXDISKLIB_VERSION_MAJOR = 1
 cdef int VIXDISKLIB_VERSION_MINOR = 2
@@ -20,7 +33,7 @@ cdef int VIXDISKLIB_VERSION_MINOR = 2
 cdef void LogFunc(char *format, va_list args):
     cdef char buffer[1000]
     PyOS_vsnprintf(buffer, 1000, format, args)
-    out = PyString_FromString(buffer)
+    out = PyUnicode_FromString(buffer)
     log.debug(out)
 
 cdef class VixBase(object):
@@ -36,6 +49,10 @@ cdef class VixBase(object):
         self.is_remote  = False
         self._libdir    = None
         self._config    = None
+
+        resolved_paths = resolve_runtime_paths(libdir=libdir, config=config)
+        libdir = resolved_paths["libdir"]
+        config = resolved_paths["config"]
         
         if credentials:
             if credentials.vmxSpec:
@@ -44,10 +61,10 @@ cdef class VixBase(object):
                     credentials.vmxSpec = "moref=" + credentials.vmxSpec
                     
             # build up the connect structure
-            self.params.vmxSpec             = strdup(PyString_AsString(credentials.vmxSpec))
-            self.params.serverName          = strdup(PyString_AsString(credentials.host))
-            self.params.creds.uid.userName  = strdup(PyString_AsString(credentials.username))
-            self.params.creds.uid.password  = strdup(PyString_AsString(credentials.password))
+            self.params.vmxSpec             = _dup_text(credentials.vmxSpec)
+            self.params.serverName          = _dup_text(credentials.host)
+            self.params.creds.uid.userName  = _dup_text(credentials.username)
+            self.params.creds.uid.password  = _dup_text(credentials.password)
             self.params.credType            = VIXDISKLIB_CRED_UID
             self.params.port                = 0
             self.is_remote = True
@@ -68,7 +85,7 @@ cdef class VixBase(object):
         information and raise a VixDiskLibError.
         """
         cdef char *cerror = VixDiskLib_GetErrorText(error_num, NULL)
-        error = "[%d] %s.  %s" % (error_num, PyString_FromString(cerror), PyString_FromString(msg))
+        error = "[%d] %s.  %s" % (error_num, PyUnicode_FromString(cerror), msg)
         VixDiskLib_FreeErrorText(cerror)
         raise VixDiskLibError(error)
         
@@ -83,14 +100,25 @@ cdef class VixBase(object):
         """
         Initialize the vix-disklib library and setup logging 
         """
+        cdef bytes libdir_bytes = b""
+        cdef bytes config_bytes = b""
+        cdef char *libdir_ptr = NULL
+        cdef char *config_ptr = NULL
         log.debug("Initializing vixDiskLib")
+
         if self.is_remote:
+            if self._libdir is not None:
+                libdir_bytes = _ensure_bytes(self._libdir)
+                libdir_ptr = PyBytes_AsString(libdir_bytes)
+            if self._config is not None:
+                config_bytes = _ensure_bytes(self._config)
+                config_ptr = PyBytes_AsString(config_bytes)
             vix_error = VixDiskLib_InitEx(VIXDISKLIB_VERSION_MAJOR, VIXDISKLIB_VERSION_MINOR, 
                                           <VixDiskLibGenericLogFunc*>&LogFunc, 
                                           <VixDiskLibGenericLogFunc*>&LogFunc, 
                                           <VixDiskLibGenericLogFunc*>&LogFunc, 
-                                          PyString_AsString(self._libdir), 
-                                          PyString_AsString(self._config))
+                                          libdir_ptr, 
+                                          config_ptr)
         else:
             vix_error = VixDiskLib_InitEx(VIXDISKLIB_VERSION_MAJOR, VIXDISKLIB_VERSION_MINOR,
                                           NULL, NULL, NULL, NULL, NULL);
@@ -141,10 +169,12 @@ cdef class VixBase(object):
 
         """
         
-        if hasattr(self.cred, "host"):
-            log.debug("Connecting to %s as %s" % (self.cred.host, self.cred.username))
         cdef char *_transport
         cdef char *_snapshotRef
+        cdef bytes transport_bytes = b""
+        cdef bytes snapshot_bytes = b""
+        if hasattr(self.cred, "host"):
+            log.debug("Connecting to %s as %s" % (self.cred.host, self.cred.username))
         
         if self.connected:
             raise VixDiskLibError("Already Connected, and trying to connect...")
@@ -154,11 +184,13 @@ cdef class VixBase(object):
 
         _transport = NULL
         if transport:
-            _transport = PyString_AsString(transport)
+            transport_bytes = _ensure_bytes(transport)
+            _transport = PyBytes_AsString(transport_bytes)
         
         _snapshotRef = NULL
         if snapshotRef:
-            _snapshotRef = snapshotRef
+            snapshot_bytes = _ensure_bytes(snapshotRef)
+            _snapshotRef = PyBytes_AsString(snapshot_bytes)
             
         vix_error = VixDiskLib_ConnectEx(&(self.params), self._read_only, _snapshotRef, _transport, &(self.conn))
         if vix_error != VIX_OK:

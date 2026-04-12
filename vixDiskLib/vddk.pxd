@@ -1,5 +1,5 @@
 """ vixDiskLib Definitions """
-from common cimport *
+from vixDiskLib.common cimport *
 
 import numpy as np
 # "cimport" is used to import special compile-time information
@@ -334,6 +334,8 @@ cdef extern from "vixDiskLib.h":
         VixDiskLibAdapterType        adapterType
         uint16                       hwVersion
         VixDiskLibSectorType         capacity
+        uint32                       logicalSectorSize
+        uint32                       physicalSectorSize
     
     # Credential Type - SessionId not yet supported
     ctypedef enum VixDiskLibCredType:
@@ -810,4 +812,3 @@ cdef extern from "vixDiskLib.h":
     #  @param connectParams [out] Connection details to be free'ed.
     #  @return None.
     void VixDiskLib_FreeConnectParams(VixDiskLibConnectParams* connectParams)
-

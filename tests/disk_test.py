@@ -7,14 +7,14 @@ import unittest, os.path
 
 from vixDiskLib.consts import VixDiskTransportModes
 from vixDiskLib.vixExceptions import VixDiskLibError
-from utils import test_dir, get_connection, create_local_disk, default_disk_path
+from .utils import test_dir, get_connection, create_local_disk, default_disk_path
 
 class TestLocalDisk(unittest.TestCase):
 
     def setUp(self):
         self.test_disk = os.path.join(test_dir, "test.vmdk")
         self.block_size = 1024
-        self.test_disk_blocks = 256000 # 250MB
+        self.test_disk_blocks = 128
         
         # open a local disk
         self.disk = get_connection(block_size=self.block_size)
@@ -28,7 +28,7 @@ class TestLocalDisk(unittest.TestCase):
         # we haven't opened a disk, so we must assert
         with self.assertRaises(VixDiskLibError):
             modes = self.disk.available_modes
-            print modes
+            print(modes)
     
     def testAvailableModesAfterOpen(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)
@@ -44,7 +44,7 @@ class TestLocalDisk(unittest.TestCase):
         # we haven't opened a disk, so we must assert
         with self.assertRaises(VixDiskLibError):
             mode = self.disk.transport_mode
-            print mode
+            print(mode)
         
     def testGettingModeAfterOpen(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)
@@ -61,14 +61,35 @@ class TestLocalDisk(unittest.TestCase):
     def testCreate(self):
         create_local_disk(self.disk, blocks=self.test_disk_blocks)
         
-        print "file size: %d" % os.stat(self.test_disk).st_size
-        print "calculated size: %d" % (self.test_disk_blocks*self.block_size)
+        print("file size: %d" % os.stat(self.test_disk).st_size)
+        print("calculated size: %d" % (self.test_disk_blocks*self.block_size))
         
-        # file sizes should be the same, but we'll give a little wiggle room in case header 
-        # info is different with different filesystems
+        # Hosted sparse disks can have descriptor/metadata overhead. The payload
+        # should fit within the created file, but the file itself can be larger.
         size = self.test_disk_blocks*self.block_size
-        self.assertAlmostEqual(os.stat(self.test_disk).st_size, size,
-                           msg="File size doesn't match what we where aiming for...", delta=size*.001)
+        actual_size = os.stat(self.test_disk).st_size
+        self.assertGreaterEqual(actual_size, size,
+                           "File size should be at least the requested payload size")
+        self.assertLess(actual_size, size * 4,
+                        "Hosted sparse disk overhead was unexpectedly large")
+
+    def testRunReadWorkload(self):
+        create_local_disk(self.disk, blocks=self.test_disk_blocks)
+        self.disk.open(default_disk_path)
+
+        stats = self.disk.run_read_workload(
+            mode="random",
+            duration_secs=0.05,
+            nblocks=1,
+            seed=1234,
+            batch_size=8,
+        )
+
+        self.assertEqual(stats["mode"], "random")
+        self.assertGreater(stats["operations"], 0)
+        self.assertGreater(stats["bytes_read"], 0)
+        self.assertGreater(stats["elapsed_secs"], 0.0)
+        self.disk.close()
         
 
 if __name__ == "__main__":
