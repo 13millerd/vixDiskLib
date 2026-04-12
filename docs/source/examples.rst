@@ -1,33 +1,47 @@
+Examples
+========
 
-Example
-=======
+Import the package from another program:
 
-Here is an example of opening a disk, and writting it out to a file.::
+.. code-block:: python
 
-  from vixDiskLib import VixDisk, VixDiskLib_SectorSize, VixDiskOpenFlags, VixCredentials
-    
-  creds = VixCredentials("vcenter.domain.com", "myusername", "mysecretpassword")
-    
-  diskLib = VixDisk(vmxSpec, creds)
-  diskLib.connect(snapshotRef, readonly=True)
-  diskLib.open(disk.filename)
+   import vixDiskLib
 
-  info = diskLib.info()
-  ...
-    
-  metadata = diskLib.getMetadata()
-  ...
-    
-  fd = open("out.vdmk", 'w')
-    
-  for i in xrange(info['blocks']):
-    buffer = diskLib.read(i)
-      ...
-        
-      fd.write(buffer.data)
-    
-  fd.close()
-    
-  diskLib.close()
-  diskLib.disconnect()
+   print(vixDiskLib.__version__)
 
+Use the VDDK-backed disk wrapper:
+
+.. code-block:: python
+
+   from vixDiskLib import VixCredentials, VixDisk
+
+   creds = VixCredentials(
+       vmxSpec="moref=vm-123",
+       host="vcenter.example.com",
+       username="myusername",
+       password="mysecretpassword",
+   )
+
+   disk = VixDisk(credentials=creds)
+   disk.connect(snapshotRef="snapshot-456", readonly=True)
+   disk.open("[datastore1] vm/vm.vmdk")
+
+   info = disk.info()
+   first_block = disk.read(0)
+
+   disk.close()
+   disk.disconnect()
+
+Capture wrapper logging in your application:
+
+.. code-block:: python
+
+   import logging
+
+   logging.basicConfig(level=logging.DEBUG)
+
+   from vixDiskLib import VixDisk
+
+The wrapper emits records on loggers including ``vixDiskLib.base`` and
+``vixDiskLib.vixDiskBase``. It does not create log files or handlers by
+default.

@@ -28,7 +28,7 @@ import os, os.path
 import platform
 import re
 
-from distutils.core import setup
+from setuptools import setup
 from Cython.Build import cythonize
 import numpy
 
@@ -43,8 +43,12 @@ if version_match is None:
 
 version = version_match.group(1)
 
-# we need to make sure we have these to python modules in our path
-install_requires = ["Cython", "numpy"]
+# Build-time requirements are declared in pyproject.toml. These are the
+# runtime dependencies that downstream consumers need installed.
+install_requires = ["numpy"]
+
+with open(os.path.join(location, "README.md"), encoding="utf-8") as fh:
+    long_description = fh.read()
 
 bits, _ = platform.architecture()
 if bits == '32bit':
@@ -58,11 +62,12 @@ setup(
     description = "vixDiskLib wrapper in Python",
     author = "Eric Plaster",
     author_email = "plaster at gmail.com",
-    long_description = "vSphere SDK for Python",
+    long_description = long_description,
+    long_description_content_type = "text/markdown",
     url = "https://github.com/xuru/vixDiskLib",
     platforms=["any"],
     license = "MIT",
-    requires = install_requires,
+    install_requires = install_requires,
     include_dirs = [numpy.get_include()],
     ext_modules = cythonize(['vixDiskLib/vixBase.pyx', 'vixDiskLib/vixDiskBase.pyx'], aliases={'VMWARE_LIBDIR': libdir}),
     packages = ["vixDiskLib"],
@@ -75,4 +80,3 @@ setup(
                    'Topic :: Software Development :: Libraries :: Python Modules',
                    ],
 )
-
