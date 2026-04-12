@@ -12,7 +12,7 @@ import numpy as np
 
 test_dir = os.path.abspath(os.path.dirname(__file__))
 default_block_size = 1024
-default_disk_blocks = 256000 # 250MB
+default_disk_blocks = 128  # 128 KiB with 1 KiB wrapper blocks
 default_disk_path = os.path.join(test_dir, "test.vmdk")
 
 if platform.architecture()[0] == "64bit":
@@ -45,7 +45,7 @@ def create_local_disk(
             path = default_disk_path,
             disk_type=VixDiskLibDiskType['MONOLITHIC_SPARSE'], 
             adapter_type = VixDiskLibAdapterType['SCSI_LSILOGIC'], 
-            hw_version = VixDiskLibHwVersion['CURRENT'],
+            hw_version = VixDiskLibHwVersion['WORKSTATION_6'],
             blocks = default_disk_blocks, blocksize = default_block_size, fill=True):
     
     if not vix_disk:
@@ -112,7 +112,6 @@ def create_remote_disk( vm, remote_disk, name="test.vmdk",
             
     remote_disk.close()
     return remote_disk
-
 
 
 

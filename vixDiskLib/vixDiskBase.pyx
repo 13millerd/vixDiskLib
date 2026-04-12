@@ -453,6 +453,8 @@ cdef class VixDiskBase(VixBase):
         params.capacity     = create_params.blocks * self.sectors_per_block
         params.diskType     = <VixDiskLibDiskType>create_params.disk_type
         params.hwVersion    = create_params.hw_version
+        params.logicalSectorSize = 0
+        params.physicalSectorSize = 0
         
         log.debug( "blocks: %d" % create_params.blocks )
         log.debug( "sec/block: %d" % self.sectors_per_block )
@@ -495,6 +497,8 @@ cdef class VixDiskBase(VixBase):
         params.capacity     = create_params.blocks * self.sectors_per_block
         params.diskType     = <VixDiskLibDiskType>create_params.disk_type
         params.hwVersion    = create_params.hw_version
+        params.logicalSectorSize = 0
+        params.physicalSectorSize = 0
         
         vixError = VixDiskLib_Create(local_conn, PyBytes_AsString(local_path_bytes), &(params), NULL, NULL)
         if vixError != VIX_OK:

@@ -334,6 +334,8 @@ cdef extern from "vixDiskLib.h":
         VixDiskLibAdapterType        adapterType
         uint16                       hwVersion
         VixDiskLibSectorType         capacity
+        uint32                       logicalSectorSize
+        uint32                       physicalSectorSize
     
     # Credential Type - SessionId not yet supported
     ctypedef enum VixDiskLibCredType:
