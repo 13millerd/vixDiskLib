@@ -1,5 +1,5 @@
 
-import logging, os.path
+import logging, os.path, time
 from vixDiskLib.vixExceptions import VixDiskLibError, VixDiskUnimplemented
 
 from vixDiskLib.common cimport *
@@ -37,6 +37,10 @@ cdef bytes _ensure_bytes(value):
     if isinstance(value, bytes):
         return value
     return str(value).encode("utf-8")
+
+
+cdef inline uint64 _next_random_state(uint64 state):
+    return (state * 6364136223846793005 + 1) & 0xFFFFFFFFFFFFFFFF
 
 cdef class VixDiskBase(VixBase):
     """ A file IO interface to the vixDiskLib SDK """
@@ -206,6 +210,136 @@ cdef class VixDiskBase(VixBase):
             self._handleError("Error reading the disk: %s" % self.vmdk_path, vix_error)
             
         return self.buff
+
+    def run_read_workload(self, mode="random", duration_secs=300.0, uint32 nblocks=1,
+                          VixDiskLibSectorType start_block=0, stop_block=None,
+                          seed=None, uint32 batch_size=256):
+        """
+        Execute a timed read workload against the currently open disk.
+
+        Offsets are expressed in wrapper block units, not bytes or sectors.
+        """
+        cdef VixDiskLibSectorType sector_offset
+        cdef VixDiskLibSectorType sectors_to_read
+        cdef VixDiskLibSectorType total_blocks
+        cdef VixDiskLibSectorType stop_value
+        cdef VixDiskLibSectorType max_start_exclusive
+        cdef VixDiskLibSectorType span
+        cdef VixDiskLibSectorType current_block
+        cdef uint64 random_state
+        cdef uint64 operations = 0
+        cdef uint64 blocks_read = 0
+        cdef uint64 bytes_read = 0
+        cdef uint32 batch_index
+        cdef int vix_error
+        cdef Py_ssize_t nbytes
+        cdef double start_time
+        cdef double deadline
+        cdef double now
+        cdef double elapsed_secs
+        cdef double iops = 0.0
+        cdef double mib_per_sec = 0.0
+        cdef object info
+
+        if not self.opened:
+            raise VixDiskLibError("Need to open a disk before running a workload")
+        if duration_secs <= 0:
+            raise VixDiskLibError("duration_secs must be greater than zero")
+        if nblocks == 0:
+            raise VixDiskLibError("nblocks must be greater than zero")
+        if batch_size == 0:
+            raise VixDiskLibError("batch_size must be greater than zero")
+        if mode not in ("random", "sequential"):
+            raise VixDiskLibError("Unsupported workload mode: %s" % mode)
+
+        info = self.info()
+        total_blocks = info["blocks"]
+        stop_value = total_blocks if stop_block is None else stop_block
+
+        if start_block >= stop_value:
+            raise VixDiskLibError("start_block must be less than stop_block")
+        if stop_value > total_blocks:
+            raise VixDiskLibError("stop_block exceeds disk size")
+
+        max_start_exclusive = stop_value - nblocks + 1
+        if max_start_exclusive <= start_block:
+            raise VixDiskLibError("Requested block span exceeds the selected range")
+
+        sectors_to_read = nblocks * self.sectors_per_block
+        nbytes = sectors_to_read * VIXDISKLIB_SECTOR_SIZE
+
+        if self.buff is None:
+            self.buff = np.empty(nbytes, dtype=DTYPE)
+        elif self.buff.size != nbytes:
+            log.debug("Resizing buffer to %d" % nbytes)
+            self.buff.resize(nbytes)
+
+        current_block = start_block
+        span = max_start_exclusive - start_block
+        if seed is None:
+            random_state = <uint64>time.time_ns()
+        else:
+            random_state = <uint64>seed
+
+        start_time = time.perf_counter()
+        deadline = start_time + duration_secs
+
+        while True:
+            now = time.perf_counter()
+            if now >= deadline:
+                break
+
+            for batch_index in range(batch_size):
+                if mode == "random":
+                    random_state = _next_random_state(random_state)
+                    current_block = start_block + <VixDiskLibSectorType>(random_state % span)
+                else:
+                    if current_block >= max_start_exclusive:
+                        current_block = start_block
+
+                sector_offset = current_block * self.sectors_per_block
+                vix_error = VixDiskLib_Read(
+                    self.handle,
+                    sector_offset,
+                    sectors_to_read,
+                    <uint8 *>self.buff.data,
+                )
+                if vix_error != VIX_OK:
+                    self._handleError("Error reading the disk: %s" % self.vmdk_path, vix_error)
+
+                operations += 1
+                blocks_read += nblocks
+                bytes_read += nbytes
+
+                if mode == "sequential":
+                    current_block += nblocks
+
+            # Check the deadline between batches to keep Python out of the hot loop.
+            if time.perf_counter() >= deadline:
+                break
+
+        now = time.perf_counter()
+        elapsed_secs = now - start_time
+
+        if elapsed_secs > 0:
+            iops = operations / elapsed_secs
+            mib_per_sec = (bytes_read / (1024.0 * 1024.0)) / elapsed_secs
+
+        return {
+            "mode": mode,
+            "duration_secs": duration_secs,
+            "elapsed_secs": elapsed_secs,
+            "operations": operations,
+            "blocks_read": blocks_read,
+            "bytes_read": bytes_read,
+            "iops": iops,
+            "throughput_mib_per_sec": mib_per_sec,
+            "start_block": start_block,
+            "stop_block": stop_value,
+            "nblocks": nblocks,
+            "batch_size": batch_size,
+            "seed": None if seed is None else int(seed),
+        }
     
     def write(self, VixDiskLibSectorType offset, VixDiskLibSectorType nblocks, np.ndarray[dtype=DTYPE_t] buff):
         """
