@@ -1,6 +1,5 @@
 PYTHON?=python
 SETUPFLAGS=
-TESTRUNNER = $(shell which nosetests)
 API_DOC_DIR=docs/html
 
 all: inplace
@@ -19,7 +18,7 @@ install:
 	$(PYTHON) setup.py $(SETUPFLAGS) install
 
 test:
-	PYTHONPATH=. $(PYTHON) $(TESTRUNNER) test
+	PYTHONPATH=. $(PYTHON) -m pytest tests
 
 clean:
 	-find . \( -name '*.o' -o -name '*.so' -o -name '*.py[cod]' -o -name '*.dll' \) -exec rm -f {} \;

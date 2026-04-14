@@ -14,7 +14,7 @@
 
 [build-system]
 requires = [
-    "setuptools>=61",
+    "setuptools>=53",
     "wheel",
     "Cython",
     "numpy",

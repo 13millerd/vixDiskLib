@@ -4,6 +4,10 @@ Created on Jul 8, 2011
 @author: eplaster
 '''
 import unittest
+import pytest
+
+
+pytest.importorskip("vixDiskLib.vixDiskBase", reason="native extension is not built")
 
 class TestCore(unittest.TestCase):
 

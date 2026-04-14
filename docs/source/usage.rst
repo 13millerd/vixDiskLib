@@ -452,6 +452,11 @@ Import works but ``VixDisk`` cannot perform native operations
 This usually means Python can import the package, but the VMware VDDK runtime
 libraries are missing or not discoverable.
 
+On Linux, prefer the built extension's embedded runtime search path or the
+wrapper's explicit runtime-path settings over a global ``LD_LIBRARY_PATH``.
+VDDK ships its own OpenSSL-related libraries, and exporting them globally can
+interfere with Python's own OpenSSL usage.
+
 Offsets or buffer sizes seem wrong
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
