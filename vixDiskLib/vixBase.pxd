@@ -1,6 +1,6 @@
 # distutils: language = C
 # distutils: libraries = vixDiskLib vixMntapi
-# distutils: include_dirs = /usr/lib/vmware-vix-disklib/include
+# distutils: include_dirs = VMWARE_INCLUDEDIR
 # distutils: library_dirs = VMWARE_LIBDIR
 
 from vixDiskLib.common cimport *

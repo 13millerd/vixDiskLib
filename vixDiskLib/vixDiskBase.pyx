@@ -110,7 +110,9 @@ cdef class VixDiskBase(VixBase):
         if self.readonly:
             _flag = VIXDISKLIB_FLAG_OPEN_READ_ONLY
         else:
-            _flag = VIXDISKLIB_FLAG_OPEN_UNBUFFERED
+            # Local hosted disks accept normal writable opens, while remote
+            # connections can still request unbuffered access.
+            _flag = VIXDISKLIB_FLAG_OPEN_UNBUFFERED if self.is_remote else 0
             if single:
                 _flag |= VIXDISKLIB_FLAG_OPEN_SINGLE_LINK
         log.debug("Opening drive: [flags: %d] %s" % (_flag, self.vmdk_path))

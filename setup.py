@@ -27,8 +27,9 @@ vixDiskLib - python wrapper for vixDiskLib (in C)
 import os, os.path
 import platform
 import re
+import sys
 
-from setuptools import setup
+from setuptools import Extension, setup
 from Cython.Build import cythonize
 import numpy
 
@@ -50,11 +51,73 @@ install_requires = ["numpy"]
 with open(os.path.join(location, "README.md"), encoding="utf-8") as fh:
     long_description = fh.read()
 
-bits, _ = platform.architecture()
-if bits == '32bit':
-    libdir = "/usr/lib/vmware-vix-disklib/lib32"
-else:
-    libdir = "/usr/lib/vmware-vix-disklib/lib64"
+def _candidate_vddk_roots():
+    roots = []
+
+    env_root = os.environ.get("VIXDISKLIB_ROOT")
+    if env_root:
+        roots.append(env_root)
+
+    roots.extend([
+        "/usr/lib/vmware-vix-disklib",
+        "/opt/vmware-vix-disklib-distrib",
+    ])
+    return roots
+
+
+def _detect_vddk_paths():
+    bits, _ = platform.architecture()
+    lib_suffixes = ["lib64", "bin64"] if sys.platform == "win32" else ["lib64", "lib32"]
+    if bits == "32bit" and sys.platform != "win32":
+        lib_suffixes = ["lib32", "lib64"]
+
+    include_override = os.environ.get("VIXDISKLIB_INCLUDE_DIR")
+    libdir_override = os.environ.get("VIXDISKLIB_LIBDIR")
+
+    include_dir = include_override
+    libdir = libdir_override
+
+    for root in _candidate_vddk_roots():
+        if include_dir is None:
+            candidate = os.path.join(root, "include")
+            if os.path.isdir(candidate):
+                include_dir = candidate
+
+        if libdir is None:
+            for suffix in lib_suffixes:
+                candidate = os.path.join(root, suffix)
+                if os.path.isdir(candidate):
+                    libdir = candidate
+                    break
+
+        if include_dir and libdir:
+            break
+
+    if include_dir is None:
+        include_dir = "/usr/lib/vmware-vix-disklib/include"
+    if libdir is None:
+        libdir = "/usr/lib/vmware-vix-disklib/lib64"
+
+    return include_dir, libdir
+
+
+include_dir, libdir = _detect_vddk_paths()
+extensions = [
+    Extension(
+        "vixDiskLib.vixBase",
+        ["vixDiskLib/vixBase.pyx"],
+        include_dirs=[numpy.get_include(), include_dir],
+        library_dirs=[libdir],
+        runtime_library_dirs=[libdir] if sys.platform.startswith("linux") else [],
+    ),
+    Extension(
+        "vixDiskLib.vixDiskBase",
+        ["vixDiskLib/vixDiskBase.pyx"],
+        include_dirs=[numpy.get_include(), include_dir],
+        library_dirs=[libdir],
+        runtime_library_dirs=[libdir] if sys.platform.startswith("linux") else [],
+    ),
+]
     
 setup( 
     name = 'vixDiskLib',
@@ -68,8 +131,16 @@ setup(
     platforms=["any"],
     license = "MIT",
     install_requires = install_requires,
-    include_dirs = [numpy.get_include()],
-    ext_modules = cythonize(['vixDiskLib/vixBase.pyx', 'vixDiskLib/vixDiskBase.pyx'], aliases={'VMWARE_LIBDIR': libdir}),
+    extras_require = {
+        "test": ["build", "Cython", "pytest", "pyVmomi"],
+    },
+    ext_modules = cythonize(
+        extensions,
+        aliases={
+            "VMWARE_LIBDIR": libdir,
+            "VMWARE_INCLUDEDIR": include_dir,
+        },
+    ),
     packages = ["vixDiskLib"],
     classifiers = ['Development Status :: 4 - Beta',
                    'Framework :: VMWare',

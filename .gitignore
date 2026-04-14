@@ -7,3 +7,11 @@
 /.installed.cfg
 /bin
 /develop-eggs
+/.codex
+__pycache__/
+*.so
+*.c
+.venv/
+.audit-venv/
+.pip-venv/
+/venv/

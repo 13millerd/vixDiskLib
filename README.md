@@ -8,7 +8,83 @@ against a separately installed VDDK and exposes a small Python-facing API for
 connecting, opening disks, reading and writing wrapper-sized blocks, reading
 metadata, creating disks, and running simple read workloads.
 
-## Installation
+## Linux Clean-VM Workflow
+
+This project has three separate dependency layers on Linux:
+
+1. OS build tooling
+2. Python build and test packages
+3. VMware VDDK itself
+
+The repository does not bundle VMware VDDK.
+
+### OS packages required by this repo
+
+On a Fedora/RHEL-style system:
+
+```bash
+sudo dnf install -y git gcc gcc-c++ make python3-devel python3-pip
+```
+
+If your distro splits virtualenv support out of the base Python package, also
+install the distro package that provides `python3 -m venv`.
+
+These packages were present in the audit VM but are not required by this repo
+itself:
+
+* `nodejs`
+* `npm`
+* `bubblewrap`
+
+They may be useful for Codex or other tooling, but the Python wrapper, native
+extension, and tests do not need them.
+
+### External runtime requirement
+
+Install VMware VDDK separately. On the audit VM it was installed at:
+
+* headers: `/usr/lib/vmware-vix-disklib/include`
+* libraries: `/usr/lib/vmware-vix-disklib/lib64`
+
+If VDDK is installed somewhere else, set one or more of:
+
+* `VIXDISKLIB_ROOT`
+* `VIXDISKLIB_INCLUDE_DIR`
+* `VIXDISKLIB_LIBDIR`
+
+### Python packages required
+
+Create a fresh virtual environment and install the build and test tools:
+
+```bash
+/usr/bin/python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install build
+python -m pip install '.[test]'
+```
+
+Runtime dependency:
+
+* `numpy`
+
+Build-time dependency:
+
+* `setuptools`
+* `wheel`
+* `Cython`
+* `numpy`
+
+Test-only dependency:
+
+* `pytest`
+* `pyVmomi`
+
+Packaging helper:
+
+* `build`
+
+### Build from a checkout
 
 Install from a checkout:
 
@@ -22,9 +98,83 @@ Build distributions:
 python -m build
 ```
 
-The package installs the Python runtime dependency `numpy`. Build-time
-requirements such as `setuptools`, `wheel`, and `Cython` are declared in
-`pyproject.toml`.
+### Build extensions in place for source-tree testing
+
+```bash
+python setup.py build_ext --inplace
+python -m pip install -e '.[test]'
+```
+
+The Linux build now embeds a runtime search path for the detected VDDK library
+directory. That avoids relying on a globally exported `LD_LIBRARY_PATH`, which
+can cause Python/OpenSSL conflicts when VDDK ships its own `libssl` and
+`libcrypto`.
+
+### Run the test suite
+
+Recommended order:
+
+Pure Python smoke tests:
+
+```bash
+python -m pytest tests/test_package_smoke.py tests/test_runtime_config.py
+```
+
+Native extension and local-disk tests:
+
+```bash
+python -m pytest tests/core_test.py tests/test_native_api_smoke.py tests/disk_test.py
+```
+
+Run everything that is expected to pass on a clean Linux VM:
+
+```bash
+python -m pytest tests/test_package_smoke.py tests/test_runtime_config.py tests/core_test.py tests/test_native_api_smoke.py tests/disk_test.py
+```
+
+Remote VMware integration testing is not part of the current automated Linux
+test path. The wrapper still exposes remote connection support through
+`VixCredentials`, but this repository no longer ships the old `pyvisdk`-based
+test harness.
+
+An optional remote integration test is available in `tests/test_remote.py`.
+It supports two modes:
+
+1. Preferred minimal mode with no inventory SDK lookup:
+   - `VIXDISKLIB_REMOTE_HOST`
+   - `VIXDISKLIB_REMOTE_USERNAME`
+   - `VIXDISKLIB_REMOTE_PASSWORD`
+   - `VIXDISKLIB_REMOTE_VMXSPEC`
+   - `VIXDISKLIB_REMOTE_TARGET_PATH`
+2. Discovery mode using the official `pyVmomi` SDK:
+   - `VIXDISKLIB_REMOTE_HOST`
+   - `VIXDISKLIB_REMOTE_USERNAME`
+   - `VIXDISKLIB_REMOTE_PASSWORD`
+   - `VIXDISKLIB_REMOTE_VM`
+
+`pyVmomi` can resolve the VM moRef through the vSphere API. The MOB web UI does
+not need to be enabled for that.
+
+Example explicit mode:
+
+```bash
+export VIXDISKLIB_REMOTE_HOST='esxi.example.com'
+export VIXDISKLIB_REMOTE_USERNAME='root'
+export VIXDISKLIB_REMOTE_PASSWORD='secret'
+export VIXDISKLIB_REMOTE_VMXSPEC='vm-123'
+export VIXDISKLIB_REMOTE_TARGET_PATH='[datastore1] myvm/test-remote.vmdk'
+python -m pytest tests/test_remote.py
+```
+
+Example discovery mode:
+
+```bash
+export VIXDISKLIB_REMOTE_HOST='esxi.example.com'
+export VIXDISKLIB_REMOTE_USERNAME='root'
+export VIXDISKLIB_REMOTE_PASSWORD='secret'
+export VIXDISKLIB_REMOTE_VM='myvm'
+python -m pytest tests/test_remote.py
+```
 
 ## VDDK Runtime Requirement
 

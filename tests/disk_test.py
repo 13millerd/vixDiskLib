@@ -3,27 +3,33 @@ Created on Jul 8, 2011
 
 @author: eplaster
 '''
-import unittest, os.path
+import os.path
+import shutil
+import unittest
 
 import vixDiskLib
 from vixDiskLib.consts import VixDiskTransportModes
 from vixDiskLib.vixExceptions import VixDiskLibError
-from .utils import test_dir, get_connection, create_local_disk, default_disk_path, libdir, setupConfigs
+from .utils import cleanup_local_disk, create_local_disk, get_connection, libdir, make_test_workspace, setupConfigs
 
 class TestLocalDisk(unittest.TestCase):
 
     def setUp(self):
-        self.test_disk = os.path.join(test_dir, "test.vmdk")
+        self.test_dir = make_test_workspace()
+        self.test_disk = os.path.join(self.test_dir, "test.vmdk")
         self.block_size = 1024
         self.test_disk_blocks = 128
         
         # open a local disk
-        self.disk = get_connection(block_size=self.block_size)
+        self.disk = get_connection(block_size=self.block_size, workdir=self.test_dir)
 
     def tearDown(self):
-        self.disk.disconnect()
-        if os.path.exists(self.test_disk):
-            os.unlink(self.test_disk)
+        if getattr(self.disk, "opened", False):
+            self.disk.close()
+        if getattr(self.disk, "connected", False):
+            self.disk.disconnect()
+        cleanup_local_disk(self.test_disk)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
 
     def testAvailableModes(self):
         # we haven't opened a disk, so we must assert
@@ -32,8 +38,8 @@ class TestLocalDisk(unittest.TestCase):
             print(modes)
     
     def testAvailableModesAfterOpen(self):
-        create_local_disk(self.disk, blocks=self.test_disk_blocks)
-        self.disk.open(default_disk_path)
+        create_local_disk(self.disk, path=self.test_disk, blocks=self.test_disk_blocks)
+        self.disk.open(self.test_disk)
         modes = self.disk.available_modes
         
         # as a minimum, we should have these modes available
@@ -48,8 +54,8 @@ class TestLocalDisk(unittest.TestCase):
             print(mode)
         
     def testGettingModeAfterOpen(self):
-        create_local_disk(self.disk, blocks=self.test_disk_blocks)
-        self.disk.open(default_disk_path)
+        create_local_disk(self.disk, path=self.test_disk, blocks=self.test_disk_blocks)
+        self.disk.open(self.test_disk)
         
         mode = self.disk.transport_mode
         self.assertIn(mode, VixDiskTransportModes, "Unsupported mode: %s" % mode)
@@ -60,7 +66,7 @@ class TestLocalDisk(unittest.TestCase):
                          "Block sizes didn't match: %d %d" % (self.block_size, self.disk.block_size))
 
     def testExportedDefaultBlockSizeMatchesConstructorDefault(self):
-        disk = vixDiskLib.VixDisk(libdir=libdir, config=setupConfigs())
+        disk = vixDiskLib.VixDisk(libdir=libdir, config=setupConfigs(workdir=self.test_dir))
         try:
             disk.connect(readonly=False)
             self.assertEqual(disk.block_size, vixDiskLib.VixDiskLib_DefaultBlockSize)
@@ -77,8 +83,8 @@ class TestLocalDisk(unittest.TestCase):
 
     def testCustomBlockSizeIsUsedByInfoAndWorkloadHelpers(self):
         self.disk.block_size = 2048
-        create_local_disk(self.disk, path=default_disk_path, blocks=4, fill=True)
-        self.disk.open(default_disk_path)
+        create_local_disk(self.disk, path=self.test_disk, blocks=4, fill=True)
+        self.disk.open(self.test_disk)
         try:
             info = self.disk.info()
             self.assertEqual(info["blocks"], 4)
@@ -99,7 +105,7 @@ class TestLocalDisk(unittest.TestCase):
             self.disk.close()
         
     def testCreate(self):
-        create_local_disk(self.disk, blocks=self.test_disk_blocks)
+        create_local_disk(self.disk, path=self.test_disk, blocks=self.test_disk_blocks)
         
         print("file size: %d" % os.stat(self.test_disk).st_size)
         print("calculated size: %d" % (self.test_disk_blocks*self.block_size))
@@ -114,8 +120,8 @@ class TestLocalDisk(unittest.TestCase):
                         "Hosted sparse disk overhead was unexpectedly large")
 
     def testRunReadWorkload(self):
-        create_local_disk(self.disk, blocks=self.test_disk_blocks)
-        self.disk.open(default_disk_path)
+        create_local_disk(self.disk, path=self.test_disk, blocks=self.test_disk_blocks)
+        self.disk.open(self.test_disk)
 
         stats = self.disk.run_read_workload(
             mode="random",
